@@ -136,7 +136,8 @@ def github_link(path: Path) -> str | None:
     ref = os.environ.get("GITHUB_REF_NAME")
     if not (server and repo and ref):
         return None
-    return f"{server}/{repo}/blob/{ref}/{path.relative_to(ROOT).as_posix()}"
+    rel = path.relative_to(ROOT) if path.is_absolute() else path
+    return f"{server}/{repo}/blob/{ref}/{rel.as_posix()}"
 
 
 def spec_message(text: str, path: Path) -> str:
