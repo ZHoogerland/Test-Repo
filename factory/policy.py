@@ -14,10 +14,11 @@ RISK_FLAGS = {
     "external_side_effects": "sends email/messages or posts to outside services",
 }
 
-# Per-task spend cap the build station will enforce, so a runaway loop
-# cannot eat the month's budget.
-TASK_TOKEN_BUDGET = 200_000
-TASK_MAX_ITERATIONS = 30
+# Hard spend cap per task, enforced by the platform on the build agent's
+# session (US cents, as a string), so a runaway loop cannot eat the month.
+TASK_BUDGET_CENTS = "500"  # $5.00
+# How many grade-and-revise rounds the build agent gets per task (max 20).
+TASK_MAX_ITERATIONS = 5
 
 
 def merge_policy(task: dict) -> str:

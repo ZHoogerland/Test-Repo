@@ -75,7 +75,7 @@ def finalize(plan: dict) -> dict:
         task["depends_on"] = [d for d in task["depends_on"] if 0 < d < i]
         task["merge"] = policy.merge_policy(task)
         task["too_big"] = task["estimated_changed_lines"] > policy.MAX_CHANGED_LINES
-        task["token_budget"] = policy.TASK_TOKEN_BUDGET
+        task["budget_cents"] = policy.TASK_BUDGET_CENTS
         task["max_iterations"] = policy.TASK_MAX_ITERATIONS
         task["status"] = "todo"
     return plan

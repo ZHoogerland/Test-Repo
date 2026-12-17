@@ -7,7 +7,7 @@ People set direction and review; agents do the rest.
 |---|---|---|---|
 | 1. Intake | Rambling voice note | `specs/NNNN-slug.md` | **Built**, with hands-free inbox |
 | 2. Planning | Ready spec | `plans/NNNN-slug.md` + `.json` | **Built** |
-| 3. Build | Task | Code + tests on a branch | Not started |
+| 3. Build | Task | Code + tests on a branch, one PR | **Built** |
 | 4. Inspection | Branch | Test results + review flags | Not started |
 
 ## Intake
@@ -72,7 +72,8 @@ The same GitHub Action runs this right after intake.
 - A task waits for you if it touches auth, secrets, payments, data deletion,
   a new dependency, infra/CI/cloud resources, or outside services (email,
   messages, posts), or if it is estimated over 200 changed lines.
-- Every task carries a token budget and iteration cap for the build station.
+- Every task carries a hard dollar cap ($5 by default) and a limit of 5
+  grade-and-revise rounds for the build station.
 
 Projects are built under `projects/<slug>/` in this repo for now.
 
@@ -104,3 +105,31 @@ Without the Slack settings, the Slack steps skip themselves.
 
 **Note:** this repo is public, so every spec and plan, including the original
 idea text, is public too.
+
+## Build
+
+An Anthropic-hosted agent builds one task at a time (`factory/build.py`):
+
+1. Every 30 minutes, the Factory build Action marks tasks whose PRs merged,
+   then picks the next task whose earlier tasks are merged (one at a time per plan).
+2. It starts a hosted agent session with a copy of the repo. The agent builds
+   the task on `factory/<plan>-task-<n>`, runs the tests and pushes the branch.
+3. A grader checks the work against the task's acceptance list and the factory
+   rules (tests pass, under 200 lines, nothing unrelated), and the agent revises
+   until it passes, up to 5 rounds.
+4. The Action opens the PR, labelled `factory:auto` or `factory:review`.
+
+Each session has a hard **$5 cap** enforced by the platform (`factory/policy.py`).
+A task that fails is marked `failed` and blocks its plan until you look at it.
+Watch any session live in the Claude Console (the link is in the Action log).
+
+One-time setup, from the GitHub app or a browser: Actions → Factory build →
+Run workflow → `setup`. This creates the hosted agent and environment and
+saves their IDs in `factory/managed.json`. Run it again after changing
+`factory/prompts/build.md` to update the agent.
+
+The agent pushes with the Action's own token. If that is refused, add a
+fine-grained token with Contents: read and write on this repo as the secret
+`FACTORY_GITHUB_TOKEN`.
+
+Merging is still yours until the inspection station is built.

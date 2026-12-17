@@ -1,0 +1,58 @@
+name: Factory build
+
+# Every 30 minutes: update task statuses from their PRs, then build the next
+# ready task with the hosted build agent and open its PR.
+on:
+  schedule:
+    - cron: "15,45 * * * *"   # runs on the default branch only
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "setup = create/update the hosted agent (run once); build = build the next task"
+        type: choice
+        options: [build, setup]
+        default: build
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: factory-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      FACTORY_GITHUB_TOKEN: ${{ secrets.FACTORY_GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: |
+          git config user.name "factory-build"
+          git config user.email "factory-build@users.noreply.github.com"
+      - name: Set up hosted agent
+        if: inputs.action == 'setup'
+        run: python -m factory.build setup
+      - name: Sync task statuses
+        if: inputs.action != 'setup'
+        run: python -m factory.build sync
+      - name: Build next task
+        if: inputs.action != 'setup'
+        run: python -m factory.build next
+      - name: Commit state
+        if: always()
+        run: |
+          git add -A plans factory/managed.json 2>/dev/null || git add -A plans
+          git diff --cached --quiet && exit 0
+          git commit -m "Factory: update build state"
+          git pull --rebase
+          git push

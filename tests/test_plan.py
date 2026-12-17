@@ -17,7 +17,7 @@ def test_code_decides_merge_policy():
     t1, t2, t3 = plan["tasks"]
     assert (t1["merge"], t2["merge"], t3["merge"]) == ("auto", "review", "review")
     assert t2["depends_on"] == [1]          # forward/unknown deps dropped
-    assert t3["too_big"] and t1["token_budget"] == policy.TASK_TOKEN_BUDGET
+    assert t3["too_big"] and t1["budget_cents"] == policy.TASK_BUDGET_CENTS
 
 
 def test_render_lists_review_tasks():
