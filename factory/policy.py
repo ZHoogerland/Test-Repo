@@ -19,6 +19,8 @@ RISK_FLAGS = {
 TASK_BUDGET_CENTS = "500"  # $5.00
 # How many grade-and-revise rounds the build agent gets per task (max 20).
 TASK_MAX_ITERATIONS = 5
+# How many times the build station tries a task before marking it failed.
+TASK_MAX_ATTEMPTS = 2
 
 
 def merge_policy(task: dict) -> str:

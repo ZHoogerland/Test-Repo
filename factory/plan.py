@@ -19,6 +19,7 @@ from pathlib import Path
 
 from factory import policy
 from factory.llm import call_json
+from factory.states import validate_plan
 
 ROOT = Path(__file__).resolve().parent.parent
 SPECS_DIR = ROOT / "specs"
@@ -78,6 +79,7 @@ def finalize(plan: dict) -> dict:
         task["budget_cents"] = policy.TASK_BUDGET_CENTS
         task["max_iterations"] = policy.TASK_MAX_ITERATIONS
         task["status"] = "todo"
+    validate_plan(plan)
     return plan
 
 

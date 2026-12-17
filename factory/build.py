@@ -25,6 +25,8 @@ import urllib.request
 from pathlib import Path
 
 from factory import policy
+from factory.guard import audit, pause
+from factory.states import IN_FLIGHT, transition, validate_plan
 
 ROOT = Path(__file__).resolve().parent.parent
 PLANS_DIR = ROOT / "plans"
@@ -39,7 +41,17 @@ TERMINAL_OUTCOMES = {"satisfied", "max_iterations_reached", "failed", "interrupt
 # ---------- plans and task selection (pure, tested) ----------
 
 def load_plans(plans_dir: Path = PLANS_DIR) -> list[tuple[Path, dict]]:
-    return [(p, json.loads(p.read_text())) for p in sorted(plans_dir.glob("*.json"))]
+    """Every plan, validated. A broken plan is skipped (and reported), never guessed at."""
+    plans = []
+    for p in sorted(plans_dir.glob("*.json")):
+        plan = json.loads(p.read_text())
+        try:
+            validate_plan(plan)
+        except ValueError as e:
+            print(f"Skipping {p.name}: {e}", file=sys.stderr)
+            continue
+        plans.append((p, plan))
+    return plans
 
 
 def save_plan(path: Path, plan: dict) -> None:
@@ -54,7 +66,7 @@ def next_task(plans: list[tuple[Path, dict]]) -> tuple[Path, dict, dict] | None:
     """
     for path, plan in plans:
         tasks = plan["tasks"]
-        if any(t["status"] in {"building", "pr_open", "failed", "checks_failed"} for t in tasks):
+        if any(t["status"] in IN_FLIGHT for t in tasks):
             continue
         merged = {t["id"] for t in tasks if t["status"] == "merged"}
         required_done = all(t["status"] == "merged" for t in tasks if not t["optional"])
@@ -204,8 +216,8 @@ def setup() -> None:
     print(f"Agent {agent.id} (version {agent.version}), environment {state['environment_id']}")
 
 
-def run_session(plan_path: Path, task: dict) -> tuple[str, str, str]:
-    """Run the task to a terminal outcome. Returns (session_id, result, summary)."""
+def run_session(plan_path: Path, task: dict) -> tuple[str, str, str, str | None]:
+    """Run the task to a terminal outcome. Returns (session_id, result, summary, list cost)."""
     state = json.loads(STATE_FILE.read_text())
     c = client()
     session = c.beta.sessions.create(
@@ -255,7 +267,9 @@ def run_session(plan_path: Path, task: dict) -> tuple[str, str, str]:
             break
     if result == "timeout":
         c.beta.sessions.events.send(session_id=session.id, events=[{"type": "user.interrupt"}])
-    return session.id, result, last_agent_text(c, session.id)
+    final = c.beta.sessions.retrieve(session.id)
+    cost = getattr(getattr(final.usage, "list_cost", None), "amount", None)
+    return session.id, result, last_agent_text(c, session.id), cost
 
 
 def last_agent_text(c, session_id: str) -> str:
@@ -279,9 +293,9 @@ def sync(plans_dir: Path = PLANS_DIR) -> bool:
                 continue
             pr = github("GET", f"/repos/{repo()}/pulls/{t['pr']}")
             if pr["merged_at"]:
-                t["status"] = "merged"
+                transition(path.stem, t, "merged")
             elif pr["state"] == "closed":
-                t["status"] = "closed"
+                transition(path.stem, t, "closed")
             else:
                 continue
             changed = True
@@ -290,29 +304,63 @@ def sync(plans_dir: Path = PLANS_DIR) -> bool:
     return changed
 
 
+def tamper_check(before: str, plan_stem: str, task: dict) -> bool:
+    """The agent may push its task branch, nothing else. Pause if the default branch moved
+    during the session with commits the factory did not make."""
+    after = github("GET", f"/repos/{repo()}/branches/{default_branch()}")["commit"]["sha"]
+    if after == before:
+        return False
+    cmp = github("GET", f"/repos/{repo()}/compare/{before}...{after}")
+    foreign = [c["sha"][:7] for c in cmp.get("commits", [])
+               if c["commit"]["committer"]["email"] not in TRUSTED_COMMITTERS]
+    if not foreign:
+        return False
+    reason = (f"Default branch changed during the build of {plan_stem} #{task['id']} by commits "
+              f"{', '.join(foreign)} not made by the factory or GitHub. If you pushed them, delete PAUSED.")
+    pause(reason)
+    print(reason, file=sys.stderr)
+    return True
+
+
+# Merges through GitHub (web-flow) and the factory's own state commits.
+TRUSTED_COMMITTERS = {"noreply@github.com", "factory-bot@users.noreply.github.com"}
+
+
 def build_next(commit_state=lambda msg: None) -> int:
     picked = next_task(load_plans())
     if not picked:
         print("Nothing ready to build.")
         return 0
     path, plan, task = picked
-    task["branch"] = branch_name(path, task)
-    task["status"] = "building"
+    attempt = task.get("attempts", 0) + 1
+    transition(path.stem, task, "building", branch=branch_name(path, task), attempts=attempt)
     save_plan(path, plan)
     commit_state(f"Factory: building {path.stem} #{task['id']}")
 
-    session_id, result, summary = run_session(path, task)
-    task["session"] = session_id
-    task["outcome"] = result
-    if branch_exists(task["branch"]) and result in {"satisfied", "max_iterations_reached"}:
+    before = github("GET", f"/repos/{repo()}/branches/{default_branch()}")["commit"]["sha"]
+    session_id, result, summary, cost = run_session(path, task)
+    task.update(session=session_id, outcome=result, cost=cost)
+    audit("build", "session_done", plan=path.stem, task=task["id"], session=session_id,
+          outcome=result, cost=cost, attempt=attempt)
+    if tamper_check(before, path.stem, task):
+        transition(path.stem, task, "failed", reason="tamper check")
+        save_plan(path, plan)
+        return 1
+
+    # The grader's verdict is advice, not a gate: whether code merges is decided
+    # by deterministic inspection. Code only checks that a branch exists.
+    if branch_exists(task["branch"]):
         pr = open_pr(path, task, summary)
-        task["status"], task["pr"] = "pr_open", pr["number"]
-        print(f"Opened PR #{pr['number']} ({task['merge']}): {pr['html_url']}")
+        transition(path.stem, task, "pr_open", pr=pr["number"])
+        print(f"Opened PR #{pr['number']} ({task['merge']}, grader: {result}): {pr['html_url']}")
+    elif attempt < policy.TASK_MAX_ATTEMPTS:
+        transition(path.stem, task, "todo", reason=f"no branch pushed (outcome {result}); retrying")
+        print(f"No branch pushed (outcome {result}); will retry, attempt {attempt}/{policy.TASK_MAX_ATTEMPTS}")
     else:
-        task["status"] = "failed"
-        print(f"Task failed: outcome {result}; branch pushed: {branch_exists(task['branch'])}")
+        transition(path.stem, task, "failed", reason=f"no branch pushed after {attempt} attempts")
+        print(f"Task failed after {attempt} attempts (last outcome {result})")
     save_plan(path, plan)
-    return 0 if task["status"] == "pr_open" else 1
+    return 0 if task["status"] in {"pr_open", "todo"} else 1
 
 
 def main(argv: list[str] | None = None) -> None:

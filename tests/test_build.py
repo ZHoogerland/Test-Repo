@@ -8,7 +8,8 @@ from factory.build import branch_name, next_task, pr_body, rubric, sync
 def task(i, status="todo", deps=(), optional=False, merge="auto", too_big=False):
     return {"id": i, "title": f"t{i}", "description": "d", "files": [], "tests": [],
             "acceptance": [f"check {i}"], "depends_on": list(deps), "optional": optional,
-            "status": status, "merge": merge, "risk_flags": [] if merge == "auto" else ["secrets"],
+            "status": status, "merge": merge, "estimated_changed_lines": 50,
+            "risk_flags": [] if merge == "auto" else ["secrets"],
             "too_big": too_big}
 
 

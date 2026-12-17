@@ -14,7 +14,11 @@ notify:
   Posts in the idea's thread when its spec is written or revised, and when
   its plan is ready.
 
-Env: SLACK_BOT_TOKEN, SLACK_CHANNEL_ID. Bot scopes: channels:history
+Only messages from SLACK_ALLOWED_USERS (comma-separated Slack user IDs) are
+collected; everyone else is ignored, so nobody else in the channel can steer
+what gets built. With no allowlist set, nothing is collected.
+
+Env: SLACK_BOT_TOKEN, SLACK_CHANNEL_ID, SLACK_ALLOWED_USERS. Bot scopes: channels:history
 (groups:history for a private channel), chat:write, reactions:write.
 Uses only the standard library.
 """
@@ -28,6 +32,8 @@ import sys
 import urllib.parse
 import urllib.request
 from pathlib import Path
+
+from factory.guard import audit
 
 ROOT = Path(__file__).resolve().parent.parent
 INBOX_DIR = ROOT / "inbox"
@@ -81,7 +87,16 @@ def specs_by_thread(specs_dir: Path = SPECS_DIR) -> dict[str, Path]:
     return out
 
 
-def pull(slack, channel: str, inbox: Path = INBOX_DIR, specs_dir: Path = SPECS_DIR) -> int:
+def allowed_users() -> set[str]:
+    return {u.strip() for u in os.environ.get("SLACK_ALLOWED_USERS", "").split(",") if u.strip()}
+
+
+def pull(slack, channel: str, inbox: Path = INBOX_DIR, specs_dir: Path = SPECS_DIR,
+         allowed: set[str] | None = None) -> int:
+    allowed = allowed_users() if allowed is None else allowed
+    if not allowed:
+        print("SLACK_ALLOWED_USERS is not set; collecting nothing (default deny).")
+        return 0
     bot_user = slack.call("auth.test")["user_id"]
     written = 0
 
@@ -89,9 +104,10 @@ def pull(slack, channel: str, inbox: Path = INBOX_DIR, specs_dir: Path = SPECS_D
     for msg in history:
         if msg.get("thread_ts", msg["ts"]) != msg["ts"]:   # a broadcast thread reply
             continue
-        if not _from_person(msg) or msg.get("user") == bot_user or _collected(msg, bot_user):
+        if not _from_person(msg) or msg.get("user") not in allowed or _collected(msg, bot_user):
             continue
         (inbox / f"slack-{channel}-{msg['ts']}.txt").write_text(msg["text"].strip() + "\n")
+        audit("slack", "idea_collected", user=msg["user"], ts=msg["ts"])
         slack.call("reactions.add", channel=channel, timestamp=msg["ts"], name=COLLECTED)
         written += 1
 
@@ -100,7 +116,7 @@ def pull(slack, channel: str, inbox: Path = INBOX_DIR, specs_dir: Path = SPECS_D
             continue
         replies = slack.call("conversations.replies", channel=channel, ts=thread_ts, limit=200)["messages"]
         fresh = [m for m in replies[1:]
-                 if _from_person(m) and m.get("user") != bot_user and not _collected(m, bot_user)]
+                 if _from_person(m) and m.get("user") in allowed and not _collected(m, bot_user)]
         if not fresh:
             continue
         answers_dir = inbox / "answers"

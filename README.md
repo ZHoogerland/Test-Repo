@@ -16,8 +16,9 @@ One workflow, `.github/workflows/factory.yml`, runs the whole line every 30
 minutes from 12:00 to 05:59 UTC (about 4-5am to 10pm US Pacific), and whenever
 a note lands in `inbox/`:
 
+0. **gate**: stop here if the factory is paused
 1. **intake**: pull ideas and answers from Slack, turn notes into specs, plan ready specs
-2. **inspect**: check open factory PRs, merge the safe ones (only if any are open)
+2. **checks** then **inspect**: test open factory PRs without secrets, then merge the safe ones
 3. **build**: build the next ready task (only if one is ready)
 
 Jobs that have nothing to do are skipped, which keeps a private repo inside
@@ -115,6 +116,8 @@ One-time setup:
 3. In the repo's Settings → Secrets and variables → Actions:
    - secret `SLACK_BOT_TOKEN`: the app's `xoxb-…` bot token
    - variable `SLACK_CHANNEL_ID`: the channel's ID (channel details → bottom)
+   - variable `SLACK_ALLOWED_USERS`: your Slack member ID (profile → ⋯ → Copy
+     member ID). Only these users' messages are collected.
 
 Scheduled runs only happen on the default branch, so this starts once merged.
 Without the Slack settings, the Slack steps skip themselves.
@@ -131,11 +134,12 @@ An Anthropic-hosted agent builds one task at a time (`factory/build.py`):
    the task on `factory/<plan>-task-<n>`, runs the tests and pushes the branch.
 3. A grader checks the work against the task's acceptance list and the factory
    rules (tests pass, under 200 lines, nothing unrelated), and the agent revises
-   until it passes, up to 5 rounds.
-4. The Action opens the PR, labelled `factory:auto` or `factory:review`.
+   until it passes, up to 5 rounds. The verdict is advice: inspection decides.
+4. If the branch was pushed, the Action opens the PR, labelled `factory:auto` or `factory:review`.
 
 Each session has a hard **$5 cap** enforced by the platform (`factory/policy.py`).
-A task that fails is marked `failed` and blocks its plan until you look at it.
+A task with no pushed branch is retried once, then marked `failed`, which
+blocks its plan until you look at it.
 Watch any session live in the Claude Console (the link is in the Action log).
 
 One-time setup, from the GitHub app or a browser: Actions → Factory →
@@ -182,3 +186,52 @@ Two kinds (`factory/evals.py`):
   Free. `python -m factory.evals outcomes`
 
 Add a case whenever the factory gets something wrong: that's how it learns.
+
+## Design: models do work, code decides
+
+Borrowed from Adam Jacob's [Swamp](https://github.com/swamp-club/swamp): don't
+put an LLM in charge of control flow. Here, models only produce artifacts
+(a spec, a plan, a branch of code). Every decision is plain code:
+
+| Decision | Made by |
+|---|---|
+| Is a spec ready? | code: it has no open questions |
+| Is a plan valid? | code: `factory/states.py` checks shape, ids and dependency order |
+| What to build next | code: first task whose earlier tasks are merged |
+| Retry or give up | code: `TASK_MAX_ATTEMPTS` in `factory/policy.py` |
+| Open a PR | code: a branch exists (the build grader's verdict is advice only) |
+| Merge or not | code: inspection's size, tests, lint and diff-path risk checks |
+| Task status | code: a state machine that refuses illegal moves (e.g. building -> merged) |
+
+Every state change and decision is appended to `audit/log.jsonl`.
+
+## Security
+
+The factory turns text into code that merges itself, so:
+
+1. **Only you can feed it.** Slack messages are collected only from the user
+   IDs in the `SLACK_ALLOWED_USERS` repo variable. With it unset, nothing is
+   collected. Prompts treat notes and specs as data, not instructions.
+2. **Least privilege.** Workflows start with no permissions, and each job gets
+   only what it needs. Agent-written code runs only in the `checks` job, which
+   has a read-only token and no secrets. The job that merges never runs PR
+   code, and merges only the exact commit that was tested. The build agent's
+   push token never enters its sandbox. CI never gives the API key to
+   `factory/*` branches.
+3. **Guardrails can't be edited unattended.** Any PR touching `factory/`,
+   `evals/`, `tests/`, `.github/`, `scripts/`, `ruff.toml`, `conftest.py`,
+   `PAUSED` or the audit log always waits for you. If the default branch moves
+   during a build with commits the factory didn't make, the factory pauses itself.
+4. **Contained sandbox.** The build agent's network is limited to package
+   registries; web tools are off. The factory's own dependencies are pinned.
+5. **Kill switch and audit trail.** Set the repo variable `FACTORY_PAUSED=true`
+   (or commit a `PAUSED` file) and every job is skipped. Everything is logged
+   to `audit/log.jsonl`, including each build's cost.
+
+**Still on you (needs repo admin, which the factory doesn't have):**
+- Make the repo private.
+- Protect `master` on a paid plan or a public repo: require the CI and
+  Factory checks and block force-pushes. On a free private repo, the factory's
+  tamper check is the fallback.
+- Prefer a fine-grained `FACTORY_GITHUB_TOKEN` scoped to this one repo with
+  Contents read/write only, with an expiry date.

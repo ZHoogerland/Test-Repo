@@ -2,6 +2,13 @@ name: Factory
 
 # One pass of the line: Slack + inbox -> specs -> plans, inspect open PRs
 # (merge the safe ones), then build the next ready task.
+#
+# Security model:
+# - Every job gets only the token permissions and secrets it needs.
+# - Agent-written code only ever runs in the `checks` job, which has a
+#   read-only token and no secrets. Jobs holding secrets never execute it.
+# - Kill switch: set the repo variable FACTORY_PAUSED=true, or commit a
+#   PAUSED file, and every job below is skipped.
 on:
   push:
     branches: [master]
@@ -19,25 +26,35 @@ on:
         options: [run, setup]
         default: run
 
-permissions:
-  contents: write
-  pull-requests: write
-  issues: write
+permissions: {}   # nothing by default; each job asks for what it needs
 
 concurrency:
   group: factory
   cancel-in-progress: false
 
-env:
-  ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-  SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
-  SLACK_CHANNEL_ID: ${{ vars.SLACK_CHANNEL_ID }}
-  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
 jobs:
-  setup:
-    if: inputs.action == 'setup'
+  gate:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      paused: ${{ steps.guard.outputs.paused }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - id: guard
+        env:
+          FACTORY_PAUSED: ${{ vars.FACTORY_PAUSED }}
+        run: python3 -m factory.guard | tee -a "$GITHUB_OUTPUT"
+
+  setup:
+    needs: gate
+    if: needs.gate.outputs.paused == 'false' && inputs.action == 'setup'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -48,8 +65,16 @@ jobs:
           scripts/commit-state.sh "Factory: save hosted agent IDs"
 
   intake:
-    if: inputs.action != 'setup'
+    needs: gate
+    if: needs.gate.outputs.paused == 'false' && inputs.action != 'setup'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+      SLACK_CHANNEL_ID: ${{ vars.SLACK_CHANNEL_ID }}
+      SLACK_ALLOWED_USERS: ${{ vars.SLACK_ALLOWED_USERS }}
     outputs:
       has_ready: ${{ steps.status.outputs.has_ready }}
       has_open_prs: ${{ steps.status.outputs.has_open_prs }}
@@ -79,24 +104,58 @@ jobs:
         if: always()
         run: python -m factory.build status | tee -a "$GITHUB_OUTPUT"
 
-  inspect:
+  checks:
+    # Runs agent-written code (tests, lint) on each open factory PR.
+    # Read-only token, no secrets, credentials not left on disk.
     needs: intake
     if: always() && needs.intake.outputs.has_open_prs == 'true'
     runs-on: ubuntu-latest
-    outputs:
-      has_ready: ${{ steps.status.outputs.has_ready }}
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
         with: { ref: "${{ github.ref_name }}", fetch-depth: 0 }
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install -r requirements.txt -r requirements-dev.txt
-      - name: Inspect open factory PRs
-        run: python -m factory.inspection
+      - name: Test and lint each open PR
+        run: python -m factory.inspection check "$RUNNER_TEMP/results.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inspection-results
+          path: ${{ runner.temp }}/results.json
+
+  inspect:
+    # Decides and merges. Never runs PR code: it only reads the checks' results.
+    needs: checks
+    if: always() && needs.checks.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+      SLACK_CHANNEL_ID: ${{ vars.SLACK_CHANNEL_ID }}
+    outputs:
+      has_ready: ${{ steps.status.outputs.has_ready }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.ref_name }}" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: inspection-results
+          path: ${{ runner.temp }}
+      - name: Decide and merge
+        run: python -m factory.inspection decide "$RUNNER_TEMP/results.json"
       - name: Commit
         if: always()
         run: |
-            scripts/commit-state.sh "Factory: inspection results"
+          scripts/commit-state.sh "Factory: inspection results"
       - name: What's next
         id: status
         if: always()
@@ -108,11 +167,20 @@ jobs:
       always() && (needs.intake.outputs.has_ready == 'true' || needs.inspect.outputs.has_ready == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    permissions:
+      contents: write        # the agent pushes its task branch with this token
+      pull-requests: write
+      issues: write
     env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       FACTORY_GITHUB_TOKEN: ${{ secrets.FACTORY_GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
         with: { ref: "${{ github.ref_name }}" }
+      - name: Still not paused?
+        run: |
+          if [ -f PAUSED ]; then echo "Paused: $(cat PAUSED)"; exit 1; fi
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install -r requirements.txt
@@ -124,4 +192,4 @@ jobs:
       - name: Commit
         if: always()
         run: |
-            scripts/commit-state.sh "Factory: build results"
+          scripts/commit-state.sh "Factory: build results"

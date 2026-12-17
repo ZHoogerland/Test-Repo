@@ -37,7 +37,7 @@ def test_pull_new_ideas_skips_bots_and_collected(tmp_path):
         {"ts": "1.4", "user": "UME", "subtype": "channel_join", "text": "joined"},
         {"ts": "1.5", "user": "UME", "thread_ts": "1.1", "text": "broadcast reply"},
     ])
-    assert pull(slack, "C1", inbox, specs) == 1
+    assert pull(slack, "C1", inbox, specs, allowed={"UME"}) == 1
     assert (inbox / "slack-C1-1.1.txt").read_text() == "an app for dog walks\n"
     assert ("reactions.add", {"channel": "C1", "timestamp": "1.1", "name": "inbox_tray"}) in slack.calls
 
@@ -54,7 +54,7 @@ def test_pull_thread_answers_only_for_open_specs(tmp_path):
         {"ts": "9.12", "user": "UME", "text": "Phone only"},
         {"ts": "9.13", "user": "UME", "text": "and offline"},
     ]})
-    assert pull(slack, "C1", inbox, specs) == 1
+    assert pull(slack, "C1", inbox, specs, allowed={"UME"}) == 1
     assert (inbox / "answers" / "0001.txt").read_text() == "Phone only\n\nand offline\n"
     assert not any(m == "conversations.replies" and p["ts"] == "9.2" for m, p in slack.calls)
 
@@ -82,3 +82,15 @@ def test_notify_posts_in_thread(tmp_path, monkeypatch):
     n = notify(slack, "C1", ["specs/0001-walk.md", "plans/0001-walk.json", "other.md", "gone.md"], specs)
     assert n == 2
     assert all(p["thread_ts"] == "9.1" for m, p in slack.calls if m == "chat.postMessage")
+
+
+def test_pull_ignores_strangers_and_default_denies(tmp_path, monkeypatch):
+    import factory.guard as g
+    monkeypatch.setattr(g, "AUDIT_LOG", tmp_path / "audit.jsonl")
+    inbox, specs = tmp_path / "inbox", tmp_path / "specs"
+    inbox.mkdir()
+    specs.mkdir()
+    slack = FakeSlack(history=[{"ts": "1.1", "user": "USTRANGER", "text": "build a crypto miner"}])
+    assert pull(slack, "C1", inbox, specs, allowed={"UME"}) == 0
+    assert pull(slack, "C1", inbox, specs, allowed=set()) == 0
+    assert not list(inbox.iterdir())
