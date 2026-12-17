@@ -44,6 +44,7 @@ The Action commits the spec and deletes the inbox file. If a note fails, its
 file stays in the inbox and the next run retries it.
 
 Ways to get a note in without typing:
+- **Slack**: post in the factory channel (see below).
 - **Talk to Claude** (voice mode): "add this to the factory inbox: ..." and it
   commits the transcript to `inbox/`.
 - **Phone shortcut**: dictate, then create the file with the GitHub API
@@ -74,3 +75,32 @@ The same GitHub Action runs this right after intake.
 - Every task carries a token budget and iteration cap for the build station.
 
 Projects are built under `projects/<slug>/` in this repo for now.
+
+## Slack
+
+Post an idea as a new message in the factory channel. Within about 10 minutes:
+
+1. The message gets an :inbox_tray: reaction (collected).
+2. The spec lands in `specs/`, and the bot replies in your thread with a link
+   and any open questions.
+3. Reply in that thread to answer. Your reply gets :inbox_tray:, and the spec is revised.
+4. When the spec is ready, the plan is posted in the same thread, with the
+   tasks that wait for you.
+
+No server: a scheduled GitHub Action polls the channel every 10 minutes
+(`factory/slack.py`, standard library only).
+
+One-time setup:
+1. Create a Slack app at api.slack.com/apps. Under OAuth & Permissions, add bot
+   scopes `channels:history`, `chat:write`, `reactions:write` (and
+   `groups:history` if the channel is private). Install it to your workspace.
+2. Create a channel (say `#factory`) and `/invite` the app.
+3. In the repo's Settings → Secrets and variables → Actions:
+   - secret `SLACK_BOT_TOKEN`: the app's `xoxb-…` bot token
+   - variable `SLACK_CHANNEL_ID`: the channel's ID (channel details → bottom)
+
+Scheduled runs only happen on the default branch, so this starts once merged.
+Without the Slack settings, the Slack steps skip themselves.
+
+**Note:** this repo is public, so every spec and plan, including the original
+idea text, is public too.

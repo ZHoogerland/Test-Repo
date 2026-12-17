@@ -46,7 +46,7 @@ def test_process_inbox_deletes_only_on_success(tmp_path, monkeypatch):
     (tmp_path / "good.txt").write_text("good idea")
     (tmp_path / "bad.txt").write_text("bad idea")
 
-    def fake_new_spec(note):
+    def fake_new_spec(note, source=None):
         if note == "bad idea":
             raise RuntimeError("api down")
     monkeypatch.setattr(intake, "new_spec", fake_new_spec)

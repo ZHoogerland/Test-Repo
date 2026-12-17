@@ -70,14 +70,16 @@ def _bullets(items: list[str], checkbox: bool = False) -> str:
     return "\n".join(mark + i for i in items)
 
 
-def render_spec(spec: dict, note: str, spec_id: str, created: str | None = None) -> str:
+def render_spec(spec: dict, note: str, spec_id: str, created: str | None = None,
+                source: str | None = None) -> str:
     status = "needs-answers" if spec["open_questions"] else "ready"
     created = created or date.today().isoformat()
+    source_line = f"source: {source}\n" if source else ""
     return f"""---
 id: {spec_id}
 title: {json.dumps(spec["title"])}
 status: {status}
-created: {created}
+{source_line}created: {created}
 updated: {date.today().isoformat()}
 ---
 
@@ -134,13 +136,24 @@ def read_note_from_spec(text: str) -> str:
     return m.group(1)
 
 
-def new_spec(note: str) -> Path:
+def frontmatter(text: str, key: str) -> str | None:
+    m = re.search(rf"^{key}: (.+)$", text, re.M)
+    return m.group(1).strip() if m else None
+
+
+def source_for(note_path: Path) -> str | None:
+    """inbox/slack-<channel>-<ts>.txt -> 'slack:<channel>:<ts>'."""
+    m = re.fullmatch(r"slack-([A-Z0-9]+)-(\d+\.\d+)", note_path.stem)
+    return f"slack:{m.group(1)}:{m.group(2)}" if m else None
+
+
+def new_spec(note: str, source: str | None = None) -> Path:
     if not note.strip():
         raise SystemExit("Empty note.")
     spec = draft_spec(note)
     spec_id = next_id()
     path = SPECS_DIR / f"{spec_id}-{slugify(spec['slug'])}.md"
-    path.write_text(render_spec(spec, note, spec_id))
+    path.write_text(render_spec(spec, note, spec_id, source=source))
     _report(path, spec)
     return path
 
@@ -148,10 +161,10 @@ def new_spec(note: str) -> Path:
 def answer_spec(path: Path, answers: str) -> Path:
     old = path.read_text()
     note = read_note_from_spec(old)
-    created = re.search(r"^created: (.+)$", old, re.M)
     spec = draft_spec(note, previous_spec=old, answers=answers)
     spec_id = path.name[:4]
-    path.write_text(render_spec(spec, note, spec_id, created.group(1) if created else None))
+    path.write_text(render_spec(spec, note, spec_id, frontmatter(old, "created"),
+                                frontmatter(old, "source")))
     _report(path, spec)
     return path
 
@@ -180,7 +193,7 @@ def process_inbox(inbox: Path = INBOX_DIR) -> int:
     failures = 0
     for note in notes:
         try:
-            new_spec(note.read_text())
+            new_spec(note.read_text(), source=source_for(note))
             note.unlink()
         except (SystemExit, Exception) as e:  # keep going; leave the file for a retry
             failures += 1
