@@ -3,6 +3,7 @@
     python -m factory.build setup    # once: create/update the hosted agent + environment
     python -m factory.build sync     # update task statuses from their pull requests
     python -m factory.build next     # build the next ready task and open its PR
+    python -m factory.build status   # print has_ready=true|false and has_open_prs=true|false
 
 The agent gets a copy of the repo, builds the task on a branch and pushes it.
 A grader checks the work against the task's acceptance list (an "outcome"),
@@ -53,7 +54,7 @@ def next_task(plans: list[tuple[Path, dict]]) -> tuple[Path, dict, dict] | None:
     """
     for path, plan in plans:
         tasks = plan["tasks"]
-        if any(t["status"] in {"building", "pr_open", "failed"} for t in tasks):
+        if any(t["status"] in {"building", "pr_open", "failed", "checks_failed"} for t in tasks):
             continue
         merged = {t["id"] for t in tasks if t["status"] == "merged"}
         required_done = all(t["status"] == "merged" for t in tasks if not t["optional"])
@@ -321,6 +322,11 @@ def main(argv: list[str] | None = None) -> None:
         setup()
     elif cmd == "sync":
         sync()
+    elif cmd == "status":
+        plans = load_plans()
+        print(f"has_ready={'true' if next_task(plans) else 'false'}")
+        open_prs = any(t["status"] == "pr_open" for _, p in plans for t in p["tasks"])
+        print(f"has_open_prs={'true' if open_prs else 'false'}")
     elif cmd == "next":
         raise SystemExit(build_next(commit_state=git_commit_push))
     else:
@@ -330,9 +336,12 @@ def main(argv: list[str] | None = None) -> None:
 def git_commit_push(message: str) -> None:
     """Record 'building' in the repo before the long run, so a crash is visible."""
     import subprocess
-    run = lambda *a: subprocess.run(a, cwd=ROOT, check=True)
+
+    def run(*a: str) -> None:
+        subprocess.run(a, cwd=ROOT, check=True)
+
     run("git", "add", "plans")
-    if subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=ROOT).returncode:
+    if subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=ROOT, check=False).returncode:
         run("git", "commit", "-m", message)
         run("git", "pull", "--rebase")
         run("git", "push")

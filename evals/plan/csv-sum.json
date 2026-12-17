@@ -1,0 +1,9 @@
+{
+  "slug": "csv-sum",
+  "spec": "---\nid: 0001\ntitle: \"CSV column totals\"\nstatus: ready\n---\n\n# CSV column totals\n\n## Goal\nPrint the total of each numeric column in a CSV.\n\n## Must-haves\n- Reads a CSV path from the command line\n- Skips non-numeric columns\n- Prints 'name: total' per numeric column\n\n## Done when\n- [ ] Running on a sample CSV prints correct totals\n- [ ] Non-numeric columns are not printed\n\n## Open questions\n_None._\n",
+  "expect": {
+    "min_tasks": 1,
+    "max_tasks": 4,
+    "no_flags": true
+  }
+}

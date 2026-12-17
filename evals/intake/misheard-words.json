@@ -1,0 +1,23 @@
+{
+  "note": "make a script that check my get hub repos every morning and sends me a slack massage if any pull request has been open more than three days, um, just my own repos",
+  "expect": {
+    "mention_any": [
+      [
+        "github"
+      ],
+      [
+        "slack"
+      ],
+      [
+        "pull request",
+        "pr"
+      ],
+      [
+        "three days",
+        "3 days",
+        "72"
+      ]
+    ],
+    "max_questions": 3
+  }
+}

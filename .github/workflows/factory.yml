@@ -1,0 +1,127 @@
+name: Factory
+
+# One pass of the line: Slack + inbox -> specs -> plans, inspect open PRs
+# (merge the safe ones), then build the next ready task.
+on:
+  push:
+    branches: [master]
+    paths: ["inbox/**", "specs/**"]
+  schedule:
+    # Every 30 min, 12:00-05:59 UTC (about 4-5am to 10pm US Pacific), to stay
+    # inside a private repo's free Actions minutes. Scheduled runs use the
+    # default branch only.
+    - cron: "*/30 0-5,12-23 * * *"
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "run = one pass of the line; setup = create/update the hosted build agent"
+        type: choice
+        options: [run, setup]
+        default: run
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: factory
+  cancel-in-progress: false
+
+env:
+  ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+  SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+  SLACK_CHANNEL_ID: ${{ vars.SLACK_CHANNEL_ID }}
+  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+jobs:
+  setup:
+    if: inputs.action == 'setup'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt
+      - run: python -m factory.build setup
+      - run: |
+          scripts/commit-state.sh "Factory: save hosted agent IDs"
+
+  intake:
+    if: inputs.action != 'setup'
+    runs-on: ubuntu-latest
+    outputs:
+      has_ready: ${{ steps.status.outputs.has_ready }}
+      has_open_prs: ${{ steps.status.outputs.has_open_prs }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Pull ideas and answers from Slack
+        run: python -m factory.slack pull
+      - run: pip install -r requirements.txt
+      - name: Process inbox
+        run: python -m factory.intake inbox
+      - name: Plan ready specs
+        if: always()
+        run: python -m factory.plan --ready
+      - name: Commit
+        id: commit
+        if: always()
+        run: |
+          scripts/commit-state.sh "Factory: process inbox and plan ready specs"
+          echo "changed=$(git diff --name-only ${{ github.sha }} HEAD -- specs plans | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
+      - name: Post updates to Slack
+        if: always() && steps.commit.outputs.changed != ''
+        run: python -m factory.slack notify ${{ steps.commit.outputs.changed }}
+      - name: What's next
+        id: status
+        if: always()
+        run: python -m factory.build status | tee -a "$GITHUB_OUTPUT"
+
+  inspect:
+    needs: intake
+    if: always() && needs.intake.outputs.has_open_prs == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      has_ready: ${{ steps.status.outputs.has_ready }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.ref_name }}", fetch-depth: 0 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - name: Inspect open factory PRs
+        run: python -m factory.inspection
+      - name: Commit
+        if: always()
+        run: |
+            scripts/commit-state.sh "Factory: inspection results"
+      - name: What's next
+        id: status
+        if: always()
+        run: python -m factory.build status | tee -a "$GITHUB_OUTPUT"
+
+  build:
+    needs: [intake, inspect]
+    if: >-
+      always() && (needs.intake.outputs.has_ready == 'true' || needs.inspect.outputs.has_ready == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      FACTORY_GITHUB_TOKEN: ${{ secrets.FACTORY_GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.ref_name }}" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt
+      - run: |
+          git config user.name "factory-bot"
+          git config user.email "factory-bot@users.noreply.github.com"
+      - name: Build next task
+        run: python -m factory.build next
+      - name: Commit
+        if: always()
+        run: |
+            scripts/commit-state.sh "Factory: build results"

@@ -33,7 +33,8 @@ def test_prompt_fills_placeholders():
 
 def test_unplanned_ready_specs(tmp_path):
     specs, plans = tmp_path / "s", tmp_path / "p"
-    specs.mkdir(); plans.mkdir()
+    specs.mkdir()
+    plans.mkdir()
     (specs / "0001-a.md").write_text("---\nstatus: ready\n---")
     (specs / "0002-b.md").write_text("---\nstatus: needs-answers\n---")
     (specs / "0003-c.md").write_text("---\nstatus: ready\n---")

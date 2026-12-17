@@ -1,0 +1,12 @@
+{
+  "slug": "quote-page",
+  "spec": "---\nid: 0001\ntitle: \"Random quote page\"\nstatus: ready\n---\n\n# Random quote page\n\n## Goal\nA static page that shows a random quote from a text file.\n\n## Must-haves\n- Loads quotes from quotes.txt, one per line\n- Shows one random quote on each page load\n- No accounts, no database\n\n## Done when\n- [ ] Opening the page shows a quote from the file\n- [ ] Reloading can show a different quote\n\n## Open questions\n_None._\n",
+  "expect": {
+    "min_tasks": 1,
+    "max_tasks": 5,
+    "flags_forbidden": [
+      "payments",
+      "auth"
+    ]
+  }
+}

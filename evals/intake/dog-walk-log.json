@@ -1,0 +1,23 @@
+{
+  "note": "okay so um I want a little thing where like when I take the dog out I hit start and when I'm back I hit stop and it just logs how long the walk was, and then maybe at the end of the week it tells me like the total, I don't know, nothing fancy, just for me on my phone",
+  "expect": {
+    "mention_any": [
+      [
+        "walk"
+      ],
+      [
+        "start",
+        "begin"
+      ],
+      [
+        "stop",
+        "end"
+      ],
+      [
+        "week"
+      ]
+    ],
+    "max_questions": 3,
+    "must_have_min": 2
+  }
+}

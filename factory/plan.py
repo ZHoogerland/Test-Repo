@@ -122,12 +122,15 @@ def render_plan(plan: dict, spec_name: str) -> str:
     return "\n".join(lines)
 
 
+def draft_plan(spec_text: str, slug: str) -> dict:
+    return finalize(call_json(system_prompt(slug), f"<spec>\n{spec_text}\n</spec>", PLAN_SCHEMA, effort="high"))
+
+
 def plan_spec(spec_path: Path) -> Path:
     text = spec_path.read_text()
     if spec_status(text) != "ready":
         raise RuntimeError(f"{spec_path.name} is not ready (status: {spec_status(text)}).")
-    slug = spec_path.stem[5:]
-    plan = finalize(call_json(system_prompt(slug), f"<spec>\n{text}\n</spec>", PLAN_SCHEMA, effort="high"))
+    plan = draft_plan(text, spec_path.stem[5:])
     PLANS_DIR.mkdir(exist_ok=True)
     md = PLANS_DIR / f"{spec_path.stem}.md"
     md.write_text(render_plan(plan, spec_path.stem))

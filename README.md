@@ -8,7 +8,23 @@ People set direction and review; agents do the rest.
 | 1. Intake | Rambling voice note | `specs/NNNN-slug.md` | **Built**, with hands-free inbox |
 | 2. Planning | Ready spec | `plans/NNNN-slug.md` + `.json` | **Built** |
 | 3. Build | Task | Code + tests on a branch, one PR | **Built** |
-| 4. Inspection | Branch | Test results + review flags | Not started |
+| 4. Inspection | Open PR | Merged, or flagged to you | **Built** |
+
+## How it runs
+
+One workflow, `.github/workflows/factory.yml`, runs the whole line every 30
+minutes from 12:00 to 05:59 UTC (about 4-5am to 10pm US Pacific), and whenever
+a note lands in `inbox/`:
+
+1. **intake**: pull ideas and answers from Slack, turn notes into specs, plan ready specs
+2. **inspect**: check open factory PRs, merge the safe ones (only if any are open)
+3. **build**: build the next ready task (only if one is ready)
+
+Jobs that have nothing to do are skipped, which keeps a private repo inside
+GitHub's free 2,000 Actions minutes a month. Widen the cron if you want more.
+
+It's a CI/CD pipeline with an AI dev team in front: intake, planning and build
+write the code; inspection is the CI gate; merging is the delivery.
 
 ## Intake
 
@@ -79,7 +95,7 @@ Projects are built under `projects/<slug>/` in this repo for now.
 
 ## Slack
 
-Post an idea as a new message in the factory channel. Within about 10 minutes:
+Post an idea as a new message in the factory channel. Within about 30 minutes:
 
 1. The message gets an :inbox_tray: reaction (collected).
 2. The spec lands in `specs/`, and the bot replies in your thread with a link
@@ -88,7 +104,7 @@ Post an idea as a new message in the factory channel. Within about 10 minutes:
 4. When the spec is ready, the plan is posted in the same thread, with the
    tasks that wait for you.
 
-No server: a scheduled GitHub Action polls the channel every 10 minutes
+No server: the Factory workflow polls the channel every 30 minutes
 (`factory/slack.py`, standard library only).
 
 One-time setup:
@@ -110,8 +126,7 @@ idea text, is public too.
 
 An Anthropic-hosted agent builds one task at a time (`factory/build.py`):
 
-1. Every 30 minutes, the Factory build Action marks tasks whose PRs merged,
-   then picks the next task whose earlier tasks are merged (one at a time per plan).
+1. On each pass of the line, after inspection, the build step picks the next task whose earlier tasks are merged (one at a time per plan).
 2. It starts a hosted agent session with a copy of the repo. The agent builds
    the task on `factory/<plan>-task-<n>`, runs the tests and pushes the branch.
 3. A grader checks the work against the task's acceptance list and the factory
@@ -123,7 +138,7 @@ Each session has a hard **$5 cap** enforced by the platform (`factory/policy.py`
 A task that fails is marked `failed` and blocks its plan until you look at it.
 Watch any session live in the Claude Console (the link is in the Action log).
 
-One-time setup, from the GitHub app or a browser: Actions → Factory build →
+One-time setup, from the GitHub app or a browser: Actions → Factory →
 Run workflow → `setup`. This creates the hosted agent and environment and
 saves their IDs in `factory/managed.json`. Run it again after changing
 `factory/prompts/build.md` to update the agent.
@@ -132,4 +147,38 @@ The agent pushes with the Action's own token. If that is refused, add a
 fine-grained token with Contents: read and write on this repo as the secret
 `FACTORY_GITHUB_TOKEN`.
 
-Merging is still yours until the inspection station is built.
+
+## Inspection
+
+For each open factory PR (`factory/inspection.py`):
+
+| Check | Rule |
+|---|---|
+| Size | at most 200 changed lines |
+| Tests | the whole suite passes on the PR branch |
+| Lint | `ruff check` clean on changed Python files (rules in `ruff.toml`) |
+| Risk | the task's flags, plus a path check on the real diff: CI/deploy files, dependency manifests, names like auth/secret/token/payment, and the factory's own code |
+
+- All green and nothing risky: squash-merged, branch deleted, Slack note.
+- All green but risky: comment + `factory:review` label + Slack ping. You merge.
+- Anything red: comment with the output, the task becomes `checks_failed`,
+  and its plan pauses until you fix the branch or close the PR.
+
+The path check exists because the planner's risk flags are only a guess; the
+diff is what actually changed.
+
+## Evals
+
+Two kinds (`factory/evals.py`):
+
+- **Station evals**: golden cases in `evals/intake/` and `evals/plan/` run
+  through the real prompts and model, and are checked for properties (asks at
+  most 3 questions, flags the login task as `auth`, no task over 200 lines...),
+  not exact text. 80% must pass. They run in CI when a prompt, station code or
+  eval case changes, and cost a little each run.
+  `python -m factory.evals stations [intake|plan]`
+- **Outcome evals**: how real work went, from `plans/`: tasks merged, share
+  auto-merged, grader first-pass rate, how often you were needed, failures.
+  Free. `python -m factory.evals outcomes`
+
+Add a case whenever the factory gets something wrong: that's how it learns.

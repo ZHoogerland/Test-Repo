@@ -1,0 +1,21 @@
+{
+  "note": "just a tiny page that shows a random quote from a list I keep in a text file. Don't need accounts or a database or anything. Maybe someday sharing to twitter but not now.",
+  "expect": {
+    "mention_any": [
+      [
+        "quote"
+      ],
+      [
+        "text file",
+        "file"
+      ]
+    ],
+    "must_haves_must_not_mention": [
+      "account",
+      "database",
+      "twitter",
+      "login"
+    ],
+    "max_questions": 2
+  }
+}

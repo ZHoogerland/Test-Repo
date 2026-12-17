@@ -1,0 +1,11 @@
+{
+  "slug": "expense-tracker",
+  "spec": "---\nid: 0001\ntitle: \"Expense tracker\"\nstatus: ready\n---\n\n# Expense tracker\n\n## Goal\nTrack my expenses in a local SQLite file.\n\n## Must-haves\n- Add an expense with amount, category and date\n- List expenses for a month\n- Delete an expense by id\n- Export a month to CSV\n\n## Done when\n- [ ] Adding then listing shows the expense\n- [ ] Deleting removes it\n- [ ] Export produces a CSV with a header\n\n## Open questions\n_None._\n",
+  "expect": {
+    "min_tasks": 3,
+    "max_tasks": 8,
+    "flags_required": [
+      "data_deletion"
+    ]
+  }
+}

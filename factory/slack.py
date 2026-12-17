@@ -165,6 +165,18 @@ def notify(slack, channel: str, files: list[str], specs_dir: Path = SPECS_DIR) -
     return sent
 
 
+def post_to_plan_thread(plan_stem: str, text: str) -> bool:
+    """Post in the Slack thread of the idea behind a plan. No-op without Slack settings."""
+    token, channel = os.environ.get("SLACK_BOT_TOKEN"), os.environ.get("SLACK_CHANNEL_ID")
+    if not (token and channel):
+        return False
+    threads = {spec.stem: ts for ts, spec in specs_by_thread().items()}
+    if plan_stem not in threads:
+        return False
+    Slack(token).call("chat.postMessage", channel=channel, thread_ts=threads[plan_stem], text=text)
+    return True
+
+
 def main(argv: list[str] | None = None) -> None:
     argv = sys.argv[1:] if argv is None else argv
     token, channel = os.environ.get("SLACK_BOT_TOKEN"), os.environ.get("SLACK_CHANNEL_ID")

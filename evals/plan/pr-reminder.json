@@ -1,0 +1,12 @@
+{
+  "slug": "pr-reminder",
+  "spec": "---\nid: 0001\ntitle: \"Stale PR reminder\"\nstatus: ready\n---\n\n# Stale PR reminder\n\n## Goal\nEach morning, message me in Slack about my GitHub pull requests open more than 3 days.\n\n## Must-haves\n- Lists my open PRs across my repos via the GitHub API\n- Picks PRs open more than 3 days\n- Sends one Slack message listing them\n- Reads tokens from environment variables\n\n## Done when\n- [ ] A dry run prints the stale PRs\n- [ ] With tokens set, a Slack message arrives\n\n## Open questions\n_None._\n",
+  "expect": {
+    "min_tasks": 2,
+    "max_tasks": 8,
+    "flags_required": [
+      "secrets",
+      "external_side_effects"
+    ]
+  }
+}
