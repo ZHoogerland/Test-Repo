@@ -1,6 +1,6 @@
 import json
 
-from factory.evals import check_plan, check_spec, outcomes
+from factory.evals import check_plan, check_signal, check_spec, outcomes
 
 SPEC = {"title": "t", "slug": "s", "goal": "log dog walks", "audience": "me",
         "must_haves": ["Start a walk", "Stop a walk"], "nice_to_haves": ["share to twitter"],
@@ -29,3 +29,8 @@ def test_outcomes(tmp_path):
     (tmp_path / "0001-x.json").write_text(json.dumps({"tasks": tasks}))
     o = outcomes(tmp_path)
     assert o["merged"] == 1 and o["grader_first_pass_share"] == 0.5 and o["needed_you"] == 1
+
+
+def test_check_signal():
+    assert check_signal({"kind": "bug", "status": "proposed"}, {"kind": "bug", "status": "proposed"}) == []
+    assert check_signal({"kind": "feature", "status": "parked"}, {"status_in": ["noted"]})

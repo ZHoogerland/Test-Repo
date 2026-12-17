@@ -1,0 +1,7 @@
+{
+  "feedback": "From: ops@eastbay-pickup.example.org\nWe mail about 20,000 postcards before each pickup day and maybe 2% of people put anything out. If your app could replace even half of those we'd save thousands a month. Can donors get a text instead?",
+  "expect": {
+    "kind": "feature",
+    "status": "proposed"
+  }
+}

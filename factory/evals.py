@@ -1,6 +1,6 @@
 """Evals: is the factory getting better or worse?
 
-    python -m factory.evals stations [intake|plan]   # golden cases, calls Claude (costs money)
+    python -m factory.evals stations [intake|plan|signal]   # golden cases, calls Claude (costs money)
     python -m factory.evals outcomes                 # how real tasks went, from plans/ (free)
 
 Station evals run each golden case in evals/<station>/ through the real
@@ -83,6 +83,27 @@ def check_plan(plan: dict, expect: dict) -> list[str]:
     return fails
 
 
+def check_signal(entry: dict, expect: dict) -> list[str]:
+    fails = []
+    if "kind" in expect and entry["kind"] != expect["kind"]:
+        fails.append(f"kind {entry['kind']}, expected {expect['kind']}")
+    if "status" in expect and entry["status"] != expect["status"]:
+        fails.append(f"status {entry['status']}, expected {expect['status']}")
+    if "status_in" in expect and entry["status"] not in expect["status_in"]:
+        fails.append(f"status {entry['status']}, expected one of {expect['status_in']}")
+    return fails
+
+
+def run_signal_case(case: dict) -> dict:
+    import tempfile
+
+    from factory.signal import load_rubric, score_file
+    with tempfile.TemporaryDirectory() as d:
+        fb = Path(d) / "feedback.txt"
+        fb.write_text(case["feedback"])
+        return score_file(fb, load_rubric(), ledger=Path(d) / "ledger.jsonl")
+
+
 def run_stations(which: list[str]) -> bool:
     from factory.intake import draft_spec
     from factory.plan import draft_plan
@@ -96,6 +117,8 @@ def run_stations(which: list[str]) -> bool:
             try:
                 if station == "intake":
                     fails = check_spec(draft_spec(case["note"]), case["expect"])
+                elif station == "signal":
+                    fails = check_signal(run_signal_case(case), case["expect"])
                 else:
                     fails = check_plan(draft_plan(case["spec"], case["slug"]), case["expect"])
             except Exception as e:  # noqa: BLE001 - a crash is a failed case
@@ -128,7 +151,7 @@ def outcomes(plans_dir: Path = ROOT / "plans") -> dict:
 def main(argv: list[str] | None = None) -> None:
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["stations"]:
-        which = argv[1:] or ["intake", "plan"]
+        which = argv[1:] or ["intake", "plan", "signal"]
         raise SystemExit(0 if run_stations(which) else 1)
     if argv[:1] == ["outcomes"]:
         print(json.dumps(outcomes(), indent=2))

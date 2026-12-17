@@ -25,7 +25,8 @@ def test_decide():
 
 
 def test_factory_paths_always_need_review():
-    for p in ["tests/conftest.py", "ruff.toml", "PAUSED", "scripts/commit-state.sh", "audit/log.jsonl"]:
+    for p in ["tests/conftest.py", "ruff.toml", "PAUSED", "scripts/commit-state.sh", "audit/log.jsonl",
+              "vision/donation-day.rubric.json", "signals/ledger.jsonl"]:
         assert "factory" in path_risks([p]), p
 
 

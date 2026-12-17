@@ -5,6 +5,7 @@ People set direction and review; agents do the rest.
 
 | Station | Input | Output | Status |
 |---|---|---|---|
+| 0. Signal | User feedback (email, calls, outreach replies) | Scored proposal you `/approve` | **Built** |
 | 1. Intake | Rambling voice note | `specs/NNNN-slug.md` | **Built**, with hands-free inbox |
 | 2. Planning | Ready spec | `plans/NNNN-slug.md` + `.json` | **Built** |
 | 3. Build | Task | Code + tests on a branch, one PR | **Built** |
@@ -17,7 +18,7 @@ minutes from 12:00 to 05:59 UTC (about 4-5am to 10pm US Pacific), and whenever
 a note lands in `inbox/`:
 
 0. **gate**: stop here if the factory is paused
-1. **intake**: pull ideas and answers from Slack, turn notes into specs, plan ready specs
+1. **intake**: score user feedback and collect your approvals, pull ideas and answers from Slack, turn notes into specs, plan ready specs
 2. **checks** then **inspect**: test open factory PRs without secrets, then merge the safe ones
 3. **build**: build the next ready task (only if one is ready)
 
@@ -235,3 +236,25 @@ The factory turns text into code that merges itself, so:
   tamper check is the fallback.
 - Prefer a fine-grained `FACTORY_GITHUB_TOKEN` scoped to this one repo with
   Contents read/write only, with an expiry date.
+
+## Signal: users steer, you approve
+
+The front of the line for a product with users (`factory/signal.py`). Your own
+ideas skip this and go straight to the inbox or Slack.
+
+1. Drop feedback into `inbox/signals/`: an email, a call transcript, an
+   outreach reply. Each file is one piece of feedback.
+2. A model answers the product rubric's fixed multiple-choice questions
+   (`vision/<product>.rubric.json`): how well it fits the vision, who it
+   helps, how concrete the problem is, effort and risk. It does not score.
+3. Code scores it out of 100: weighted answers, plus **demand**, the number of
+   distinct people who asked for the same theme (from `signals/ledger.jsonl`).
+4. Code decides: breaks a non-goal → rejected; a bug → straight to you;
+   score ≥ threshold (60) → proposed; otherwise parked until more people ask.
+5. Each proposal becomes a GitHub issue labelled `factory:proposal`, with the
+   score breakdown and quotes. Comment `/approve` (only the repo owner counts)
+   and it becomes an inbox note for intake. Close it to reject.
+
+The first product is **Donation Day**: `vision/donation-day.md` and its rubric.
+To change what gets proposed, edit the vision, rubric weights or threshold;
+agent PRs can never change them.

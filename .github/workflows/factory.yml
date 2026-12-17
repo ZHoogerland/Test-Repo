@@ -1,6 +1,6 @@
 name: Factory
 
-# One pass of the line: Slack + inbox -> specs -> plans, inspect open PRs
+# One pass of the line: feedback -> scored proposals you approve; Slack + inbox -> specs -> plans, inspect open PRs
 # (merge the safe ones), then build the next ready task.
 #
 # Security model:
@@ -70,8 +70,10 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      issues: write          # signal proposals are issues you /approve
     env:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
       SLACK_CHANNEL_ID: ${{ vars.SLACK_CHANNEL_ID }}
       SLACK_ALLOWED_USERS: ${{ vars.SLACK_ALLOWED_USERS }}
@@ -85,6 +87,11 @@ jobs:
       - name: Pull ideas and answers from Slack
         run: python -m factory.slack pull
       - run: pip install -r requirements.txt
+      - name: Score user feedback
+        run: python -m factory.signal score
+      - name: Open proposals, collect your approvals
+        if: always()
+        run: python -m factory.signal sync
       - name: Process inbox
         run: python -m factory.intake inbox
       - name: Plan ready specs

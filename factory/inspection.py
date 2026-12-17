@@ -39,7 +39,8 @@ RISKY_PATHS = {
     "auth": [r"auth", r"login", r"permission"],
     "payments": [r"payment", r"billing", r"stripe", r"invoice"],
     # The factory never changes its own rules, tests, evals or pause state unattended.
-    "factory": [r"^factory/", r"^evals/", r"^tests/", r"^scripts/", r"^audit/", r"^ruff\.toml$",
+    "factory": [r"^factory/", r"^evals/", r"^tests/", r"^scripts/", r"^audit/", r"^vision/", r"^signals/",
+                r"^ruff\.toml$",
                 r"^paused$", r"(^|/)conftest\.py$", r"(^|/)codeowners$"],
 }
 
