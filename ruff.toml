@@ -1,0 +1,5 @@
+# Lint rules the inspection station enforces on every factory PR.
+line-length = 120
+
+[lint]
+select = ["E", "F", "W"]   # pycodestyle errors/warnings + pyflakes: real bugs, not style debates

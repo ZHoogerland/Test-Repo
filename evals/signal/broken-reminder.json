@@ -1,0 +1,7 @@
+{
+  "feedback": "Call transcript, Maria (donor): I signed up with my phone number for Saturday's donation day but never got the reminder text, and my neighbor did.",
+  "expect": {
+    "kind": "bug",
+    "status": "proposed"
+  }
+}

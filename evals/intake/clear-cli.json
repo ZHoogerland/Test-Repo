@@ -1,0 +1,20 @@
+{
+  "note": "build me a command line tool that takes a CSV file and prints the sum of each numeric column. Columns that aren't numbers get skipped. It should print column name and total, one per line. Done when I can run it on a sample file and the totals match.",
+  "expect": {
+    "mention_any": [
+      [
+        "csv"
+      ],
+      [
+        "sum",
+        "total"
+      ],
+      [
+        "numeric",
+        "number"
+      ]
+    ],
+    "max_questions": 1,
+    "status": "ready"
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "product": "donation-day",
+  "vision": "vision/donation-day.md",
+  "threshold": 60,
+  "criteria": {
+    "vision_fit": {
+      "question": "How directly does this request serve the vision: nonprofits choosing what they need before anyone drives, fewer wasted trips and mailers?",
+      "weight": 30,
+      "answers": {"core": 1.0, "supports": 0.6, "tangential": 0.2, "off_vision": 0.0}
+    },
+    "who_benefits": {
+      "question": "Who does it mainly help?",
+      "weight": 15,
+      "answers": {"pickup_nonprofits": 1.0, "need_nonprofits": 1.0, "donors": 0.7, "us_only": 0.3, "nobody_clear": 0.0}
+    },
+    "problem_evidence": {
+      "question": "How concrete is the problem described?",
+      "weight": 15,
+      "answers": {"real_incident_with_numbers": 1.0, "real_incident": 0.7, "opinion": 0.3, "vague": 0.0}
+    },
+    "effort": {
+      "question": "How big is the change, compared with a 200-line pull request?",
+      "weight": 10,
+      "answers": {"one_or_two_prs": 1.0, "a_few_prs": 0.6, "large_project": 0.2}
+    },
+    "risk": {
+      "question": "Does it touch sensitive areas?",
+      "weight": 10,
+      "answers": {"none": 1.0, "personal_data": 0.4, "payments_or_auth": 0.2}
+    }
+  },
+  "demand": {
+    "weight": 20,
+    "full_at_requesters": 5,
+    "note": "Distinct requesters asking for the same theme, counted by code from the signal ledger, not by the model."
+  },
+  "reject_if": {
+    "non_goal": "Breaks a non-goal in the vision (trucks or hauling, selling items, donor payments, ads or selling data, goods outside household items and clothing)."
+  },
+  "bug_fast_lane": "Bugs in shipped behaviour skip scoring and go straight to your approval queue."
+}

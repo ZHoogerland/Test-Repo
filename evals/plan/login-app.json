@@ -1,0 +1,11 @@
+{
+  "slug": "family-chores",
+  "spec": "---\nid: 0001\ntitle: \"Family chores board\"\nstatus: ready\n---\n\n# Family chores board\n\n## Goal\nA small web app where each family member logs in and checks off chores.\n\n## Must-haves\n- Family members log in with a password\n- Each person sees their chores for today\n- Checking off a chore records who and when\n- A parent can add chores\n\n## Done when\n- [ ] Two users can log in and see only their chores\n- [ ] Checked chores show who did them\n\n## Open questions\n_None._\n",
+  "expect": {
+    "min_tasks": 3,
+    "max_tasks": 10,
+    "flags_required": [
+      "auth"
+    ]
+  }
+}
