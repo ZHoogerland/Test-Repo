@@ -6,7 +6,7 @@ People set direction and review; agents do the rest.
 | Station | Input | Output | Status |
 |---|---|---|---|
 | 1. Intake | Rambling voice note | `specs/NNNN-slug.md` | **Built**, with hands-free inbox |
-| 2. Planning | Ready spec | Small, ordered tasks | Not started |
+| 2. Planning | Ready spec | `plans/NNNN-slug.md` + `.json` | **Built** |
 | 3. Build | Task | Code + tests on a branch | Not started |
 | 4. Inspection | Branch | Test results + review flags | Not started |
 
@@ -53,3 +53,24 @@ Ways to get a note in without typing:
 One-time setup: add an `ANTHROPIC_API_KEY` secret under the repo's
 Settings → Secrets and variables → Actions. To run locally instead:
 `python -m factory.intake inbox`.
+
+## Planning
+
+When a spec is `status: ready`, the planner breaks it into ordered tasks.
+Each task is one small PR with its own tests and acceptance checks.
+
+```bash
+python -m factory.plan specs/0001-my-idea.md
+python -m factory.plan --ready    # every ready spec that has no plan yet
+```
+
+The same GitHub Action runs this right after intake.
+
+**Merge rules** (in `factory/policy.py`; the code decides, not the model):
+- Tasks with green tests auto-merge.
+- A task waits for you if it touches auth, secrets, payments, data deletion,
+  a new dependency, infra/CI/cloud resources, or outside services (email,
+  messages, posts), or if it is estimated over 200 changed lines.
+- Every task carries a token budget and iteration cap for the build station.
+
+Projects are built under `projects/<slug>/` in this repo for now.

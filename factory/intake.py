@@ -20,12 +20,13 @@ import sys
 from datetime import date
 from pathlib import Path
 
+from factory.llm import call_json
+
 ROOT = Path(__file__).resolve().parent.parent
 SPECS_DIR = ROOT / "specs"
 INBOX_DIR = ROOT / "inbox"
 NOTE_SUFFIXES = {".txt", ".md"}
 PROMPT = (Path(__file__).parent / "prompts" / "intake.md").read_text()
-MODEL = "claude-opus-5-5"
 
 SPEC_SCHEMA = {
     "type": "object",
@@ -51,8 +52,6 @@ SPEC_SCHEMA = {
 
 def draft_spec(note: str, previous_spec: str | None = None, answers: str | None = None) -> dict:
     """Ask Claude to turn a note (plus any earlier spec and answers) into spec fields."""
-    import anthropic
-
     parts = [f"<voice_note>\n{note}\n</voice_note>"]
     if previous_spec:
         parts.append(f"<previous_spec>\n{previous_spec}\n</previous_spec>")
@@ -61,27 +60,7 @@ def draft_spec(note: str, previous_spec: str | None = None, answers: str | None 
             f"<owner_answers>\n{answers}\n</owner_answers>\n"
             "Revise the spec using these answers. Only ask new questions if still blocking."
         )
-
-    client = anthropic.Anthropic()
-    response = client.beta.messages.create(
-        model=MODEL,
-        max_tokens=16000,
-        betas=["server-side-fallback-2026-07-01"],
-        fallbacks="default",
-        thinking={"type": "adaptive"},
-        output_config={
-            "effort": "medium",
-            "format": {"type": "json_schema", "schema": SPEC_SCHEMA},
-        },
-        system=PROMPT,
-        messages=[{"role": "user", "content": "\n\n".join(parts)}],
-    )
-    if response.stop_reason == "refusal":
-        raise SystemExit("Claude declined to draft this spec.")
-    if response.stop_reason == "max_tokens":
-        raise SystemExit("Spec draft was cut off (max_tokens).")
-    text = next(b.text for b in response.content if b.type == "text")
-    return json.loads(text)
+    return call_json(PROMPT, "\n\n".join(parts), SPEC_SCHEMA)
 
 
 def _bullets(items: list[str], checkbox: bool = False) -> str:

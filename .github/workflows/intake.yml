@@ -1,10 +1,11 @@
-name: Intake inbox
+name: Factory intake and planning
 
-# A note (or answers) landing in inbox/ turns into a spec in specs/.
+# Notes in inbox/ become specs; ready specs get a task plan in plans/.
 on:
   push:
     paths:
       - "inbox/**"
+      - "specs/**"
   workflow_dispatch:
 
 permissions:
@@ -27,13 +28,18 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: python -m factory.intake inbox
+      - name: Plan ready specs
+        if: always()
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: python -m factory.plan --ready
       - name: Commit specs
         if: always()
         run: |
           git config user.name "factory-intake"
           git config user.email "factory-intake@users.noreply.github.com"
-          git add -A specs inbox
+          git add -A specs inbox plans
           git diff --cached --quiet && exit 0
-          git commit -m "Intake: process inbox"
+          git commit -m "Factory: process inbox and plan ready specs"
           git pull --rebase
           git push
