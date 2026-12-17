@@ -1,0 +1,39 @@
+name: Intake inbox
+
+# A note (or answers) landing in inbox/ turns into a spec in specs/.
+on:
+  push:
+    paths:
+      - "inbox/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: intake-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  intake:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Process inbox
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: python -m factory.intake inbox
+      - name: Commit specs
+        if: always()
+        run: |
+          git config user.name "factory-intake"
+          git config user.email "factory-intake@users.noreply.github.com"
+          git add -A specs inbox
+          git diff --cached --quiet && exit 0
+          git commit -m "Intake: process inbox"
+          git pull --rebase
+          git push

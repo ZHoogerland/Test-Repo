@@ -26,3 +26,30 @@ def test_next_id_and_slug(tmp_path):
     (tmp_path / "0007-x.md").write_text("")
     assert next_id(tmp_path) == "0008"
     assert slugify("Dog Walk / Tracker!") == "dog-walk-tracker"
+
+
+def test_inbox_items_ignores_gitkeep_and_bad_answer_names(tmp_path):
+    from factory.intake import inbox_items
+    (tmp_path / ".gitkeep").write_text("")
+    (tmp_path / "b.txt").write_text("x")
+    (tmp_path / "a.md").write_text("x")
+    (tmp_path / "answers").mkdir()
+    (tmp_path / "answers" / "0003.txt").write_text("yes")
+    (tmp_path / "answers" / "notes.txt").write_text("?")
+    notes, answers = inbox_items(tmp_path)
+    assert [p.name for p in notes] == ["a.md", "b.txt"]
+    assert [p.name for p in answers] == ["0003.txt"]
+
+
+def test_process_inbox_deletes_only_on_success(tmp_path, monkeypatch):
+    import factory.intake as intake
+    (tmp_path / "good.txt").write_text("good idea")
+    (tmp_path / "bad.txt").write_text("bad idea")
+
+    def fake_new_spec(note):
+        if note == "bad idea":
+            raise RuntimeError("api down")
+    monkeypatch.setattr(intake, "new_spec", fake_new_spec)
+    assert intake.process_inbox(tmp_path) == 1
+    assert not (tmp_path / "good.txt").exists()
+    assert (tmp_path / "bad.txt").exists()
